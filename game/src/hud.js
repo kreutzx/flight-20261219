@@ -111,12 +111,23 @@ export function drawHud(ctx, W, H, state) {
   ctx.fillText(`THR ${Math.round(plane.throttle * 100)}%  WIND ${state.weather.wind}kt`, 226, gy2 - 8);
 
   drawMinimap(ctx, W, state);
-  // warnings
+  // warnings — dark backing pill so the text stays legible over bright
+  // sky/snow, flashing border on the stall (the one that kills you).
   ctx.textAlign = 'center';
-  if (plane.stalled) { ctx.fillStyle = '#ff4d4d'; ctx.font = 'bold 34px system-ui';
-    ctx.fillText('⚠ STALL — NOSE DOWN, ADD POWER', W / 2, H * 0.24); }
-  else if (plane.agl < 55 && plane.airborne && plane.vsi < -650) {
-    ctx.fillStyle = '#ffb84d'; ctx.font = 'bold 27px system-ui'; ctx.fillText('⚠ SINK RATE', W / 2, H * 0.24); }
+  const warn = (text, col, size, flash) => {
+    ctx.font = `bold ${size}px system-ui`;
+    const tw = ctx.measureText(text).width, y = H * 0.24;
+    ctx.fillStyle = 'rgba(8,10,18,.72)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2 - 18, y - size - 8, tw + 36, size + 24, 10); ctx.fill();
+    if (flash && Math.floor(performance.now() / 320) % 2 === 0) {
+      ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.stroke(); }
+    ctx.fillStyle = col; ctx.fillText(text, W / 2, y);
+  };
+  if (plane.stalled) warn('⚠ STALL — NOSE DOWN, ADD POWER', '#ff4d4d', 34, true);
+  else if (plane.agl < 55 && plane.airborne && plane.vsi < -650)
+    warn('⚠ SINK RATE', '#ffb84d', 27, false);
+  else if (plane.airborne && plane.agl < 90 && state.weather.gust >= 0.7)
+    warn(`⚠ WIND SHEAR — GUSTS ${state.weather.wind}KT, KEEP SPEED UP`, '#ffb84d', 24, false);
   if (plane.damage > 0) { ctx.fillStyle = '#ff9a5c'; ctx.font = 'bold 16px system-ui';
     ctx.fillText(`AIRFRAME DAMAGE ${Math.round(plane.damage)}%`, W / 2, 118); }
   if (state.flash && state.flashT > 0) { ctx.fillStyle = '#4ade80'; ctx.font = 'bold 30px system-ui';
@@ -139,9 +150,18 @@ function drawMinimap(ctx, W, state) {
     ctx.beginPath(); ctx.arc(x, y, i === nextIdx ? 6 : 4, 0, 7); ctx.fill();
     if (i === nextIdx) { ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x, y, 10 + Math.sin(performance.now() / 240) * 2.4, 0, 7); ctx.stroke(); } });
-  // course line
-  ctx.strokeStyle = 'rgba(255,216,77,.55)'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 5]); ctx.beginPath();
-  ctx.moveTo(cx, cy); targets.forEach(tg => { const [x, y] = px(tg.x, tg.z); ctx.lineTo(x, y); }); ctx.stroke(); ctx.setLineDash([]);
+  // course line — remaining legs only (completed ones just clutter the
+  // map), bright dashed yellow over a dark underlay so it reads against
+  // both the sea fill and the target dots.
+  const remaining = targets.slice(nextIdx).filter(tg => !tg.done);
+  if (remaining.length) {
+    const trace = () => { ctx.beginPath(); ctx.moveTo(cx, cy);
+      remaining.forEach(tg => { const [x, y] = px(tg.x, tg.z); ctx.lineTo(x, y); }); };
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = 'rgba(6,12,22,.85)'; ctx.lineWidth = 4.2; trace(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,216,77,.95)'; ctx.lineWidth = 2.2; trace(); ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // own ship arrow
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(plane.heading * D);
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill();
