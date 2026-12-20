@@ -1,137 +1,202 @@
-// screens.js — title / hangar (36 missions, 12 aircraft, counts read
-// from the registry), pause, help, victory checklist and crash report.
-// Every screen is drawn over the live 3D scene so screenshots always
-// show the game itself, never a bare menu on black.
-import { MISSIONS, AIRCRAFT, BIOMES, SORTIES, CHAPTERS, COUNTS, sortieById, biomeById, planeById, weatherById } from './registry.js';
+// screens.js — Tailwind Ledger hangar board, pause, help and the
+// graded landing debrief. The board prints every headline count from
+// the registries as big tiles (144 sorties, 24 strips, 48 fronts, 96
+// contracts, 40 refits, 60 feats) over the live 3D scene, so the
+// screenshots show the game itself, never a bare menu on black.
+import { MISSIONS, CHAPTERS, COUNTS, sortieById, biomeById, planeById } from './registry.js';
+import { SEASONS, STRIPS, FRONTS, CONTRACTS, REFITS, LEDGER_COUNTS } from './ledger.js';
 import { CONTROLS } from './input.js';
 
 function dim(ctx, W, H, a = 0.42) { ctx.fillStyle = `rgba(6,12,24,${a})`; ctx.fillRect(0, 0, W, H); }
-function card(ctx, x, y, w, h) {
-  ctx.fillStyle = 'rgba(10,18,34,.92)'; ctx.strokeStyle = 'rgba(122,200,247,.65)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.fill(); ctx.stroke();
+function card(ctx, x, y, w, h, fill = 'rgba(10,18,34,.93)') {
+  ctx.fillStyle = fill; ctx.strokeStyle = 'rgba(122,200,247,.65)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 16); ctx.fill(); ctx.stroke();
 }
+function wrap(ctx, text, x, y, maxW, lh) {
+  const words = text.split(' '); let line = '', yy = y;
+  for (const w of words) { if (ctx.measureText(line + w).width > maxW) { ctx.fillText(line, x, yy); line = ''; yy += lh; } line += w + ' '; }
+  ctx.fillText(line, x, yy); return yy;
+}
+
 export function drawTitle(ctx, W, H, state) {
-  dim(ctx, W, H, 0.30);
+  dim(ctx, W, H, 0.34);
   ctx.textAlign = 'center';
-  ctx.font = '900 76px system-ui'; ctx.fillStyle = '#ffd84d';
-  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 14;
-  ctx.fillText('WINGLINE COURIER', W / 2, 92); ctx.shadowBlur = 0;
-  ctx.font = 'bold 23px system-ui'; ctx.fillStyle = '#eaf6ff';
-  ctx.fillText('Thread the rings, drop the mail, land her gently', W / 2, 126);
-  ctx.font = 'bold 19px system-ui'; ctx.fillStyle = '#ffd84d';
-  ctx.fillText(`${COUNTS.missions} missions · ${COUNTS.biomes} biomes · ${COUNTS.aircraft} aircraft · ${COUNTS.sorties} sortie types · ${COUNTS.weathers} weathers · ${COUNTS.targets} targets`, W / 2, 152);
-  // mission grid: 6 chapters x 6
-  const gx = 46, gy = 186, gw = (W - 92 - 330) / 6, gh = 62;
+  ctx.font = '900 64px system-ui'; ctx.fillStyle = '#ffd84d';
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 16;
+  ctx.fillText('TAILWIND LEDGER', W / 2, 70); ctx.shadowBlur = 0;
+  ctx.font = 'bold 22px system-ui'; ctx.fillStyle = '#eaf6ff';
+  ctx.fillText('Bank the jet stream, drop the mail, grease the landing', W / 2, 100);
+  // headline count tiles — every number a validated registry length
+  const tiles = [
+    [LEDGER_COUNTS.sorties, 'SORTIES'], [LEDGER_COUNTS.strips, 'STRIPS'],
+    [LEDGER_COUNTS.fronts, 'FRONTS'], [LEDGER_COUNTS.contracts, 'CONTRACTS'],
+    [LEDGER_COUNTS.refits, 'REFITS'], [LEDGER_COUNTS.feats, 'FEATS'],
+    [COUNTS.aircraft, 'AIRCRAFT'], [COUNTS.biomes, 'BIOMES'],
+  ];
+  const tw = 138, tx = W / 2 - tiles.length * tw / 2;
+  tiles.forEach(([n, label], i) => {
+    const x = tx + i * tw;
+    card(ctx, x + 4, 112, tw - 8, 62, i < 6 ? 'rgba(64,44,6,.94)' : 'rgba(10,18,34,.93)');
+    ctx.fillStyle = '#ffd84d'; ctx.font = '900 34px system-ui';
+    ctx.fillText(String(n), x + tw / 2, 148);
+    ctx.fillStyle = '#bcd8f4'; ctx.font = 'bold 13px system-ui';
+    ctx.fillText(label, x + tw / 2, 168);
+  });
+  // season selector: 36 missions x 4 seasons = the 144 sortie cards
+  ctx.font = 'bold 17px system-ui';
+  SEASONS.forEach((s, i) => {
+    const x = W / 2 - 470 + i * 238, sel = state.seasonIdx === i;
+    card(ctx, x, 182, 228, 34, sel ? 'rgba(255,216,77,.96)' : 'rgba(10,18,34,.9)');
+    ctx.fillStyle = sel ? '#16283e' : '#eaf6ff';
+    ctx.fillText(`${s.icon} ${s.name}`, x + 114, 205);
+  });
+  // mission grid: 6 chapters x 6, re-dealt by the chosen season
+  const gx = 34, gy = 244, gw = (W - 68 - 356) / 6, gh = 58;
   CHAPTERS.forEach((ch, ci) => {
-    ctx.fillStyle = '#7ae8ff'; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(ch.toUpperCase(), gx + ci * gw + gw / 2, gy - 8);
+    ctx.fillStyle = '#7ae8ff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(ch.toUpperCase(), gx + ci * gw + gw / 2, gy - 7);
   });
   MISSIONS.forEach((m, i) => {
     const col = Math.floor(i / 6), row = i % 6;
     const x = gx + col * gw + 3, y = gy + row * gh + 3, w = gw - 6, h = gh - 6;
     const sel = i === state.selected, done = state.progress[m.id];
-    ctx.fillStyle = sel ? '#ffd84d' : done ? 'rgba(30,90,52,.92)' : 'rgba(16,30,54,.92)';
+    ctx.fillStyle = sel ? '#ffd84d' : done ? 'rgba(30,90,52,.94)' : 'rgba(16,30,54,.94)';
     ctx.strokeStyle = sel ? '#ffffff' : 'rgba(122,200,247,.4)'; ctx.lineWidth = sel ? 3 : 1.4;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.fill(); ctx.stroke();
     ctx.textAlign = 'left'; ctx.fillStyle = sel ? '#16283e' : '#eaf6ff';
-    ctx.font = 'bold 13.5px system-ui';
-    ctx.fillText(`${sortieById(m.sortie).icon} ${m.name}`, x + 8, y + 20, w - 14);
-    ctx.font = '12px system-ui'; ctx.fillStyle = sel ? '#3a4a63' : '#9fc4e8';
-    ctx.fillText(`${biomeById(m.biome).name}`, x + 8, y + 38, w - 14);
-    ctx.fillText(done ? `★ ${done}` : `${m.targets} targets · par ${m.par}s`, x + 8, y + 52, w - 14);
+    ctx.font = 'bold 13px system-ui';
+    ctx.fillText(`${sortieById(m.sortie).icon} ${m.name}`, x + 7, y + 19, w - 12);
+    ctx.font = '11.5px system-ui'; ctx.fillStyle = sel ? '#3a4a63' : '#9fc4e8';
+    ctx.fillText(biomeById(m.biome).name, x + 7, y + 35, w - 12);
+    ctx.fillText(done ? `★ ${done}` : `${m.targets} targets · par ${m.par}s`, x + 7, y + 49, w - 12);
   });
-  // selected mission + aircraft card
+  // selected sortie card: front, contract, strip, refit, aircraft
   const m = MISSIONS[state.selected], plane = planeById(m.plane);
-  const cx = W - 322, cy = 186;
-  card(ctx, cx, cy, 276, 372);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#ffd84d'; ctx.font = '900 25px system-ui';
-  ctx.fillText(m.name, cx + 18, cy + 38, 242);
-  ctx.fillStyle = '#eaf6ff'; ctx.font = 'bold 16px system-ui';
-  ctx.fillText(`${sortieById(m.sortie).name} · ${biomeById(m.biome).name}`, cx + 18, cy + 64, 242);
-  ctx.fillStyle = '#bcd8f4'; ctx.font = '14.5px system-ui';
-  wrap(ctx, m.brief, cx + 18, cy + 90, 240, 20);
-  wrap(ctx, sortieById(m.sortie).verb + '.', cx + 18, cy + 138, 240, 20);
-  ctx.fillStyle = '#7ae8ff'; ctx.font = 'bold 15px system-ui';
-  ctx.fillText(`Weather: ${weatherById(m.weather).name} · wind ${weatherById(m.weather).wind}kt`, cx + 18, cy + 196, 242);
-  ctx.fillText(`Targets: ${m.targets} · Par: ${m.par}s · Seed ${m.seed}`, cx + 18, cy + 220, 242);
-  // aircraft silhouette swatch + stats
-  ctx.fillStyle = plane.body; ctx.beginPath(); ctx.roundRect(cx + 18, cy + 238, 240, 44, 10); ctx.fill();
-  ctx.fillStyle = plane.wing; ctx.fillRect(cx + 18, cy + 272, 240, 10);
-  ctx.fillStyle = '#ffffff'; ctx.font = '900 17px system-ui';
+  const front = FRONTS[state.card.frontId], contract = CONTRACTS[state.card.contractId];
+  const strip = STRIPS[state.card.stripId], refit = REFITS[state.refitIdx];
+  const cx = W - 356, cy = 244;
+  card(ctx, cx, cy, 322, 348);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ffd84d'; ctx.font = '900 24px system-ui';
+  ctx.fillText(m.name, cx + 16, cy + 34, 292);
+  ctx.fillStyle = '#eaf6ff'; ctx.font = 'bold 15px system-ui';
+  ctx.fillText(`${sortieById(m.sortie).name} · ${biomeById(m.biome).name} · ${SEASONS[state.seasonIdx].name}`, cx + 16, cy + 58, 292);
+  ctx.fillStyle = '#bcd8f4'; ctx.font = '14px system-ui';
+  wrap(ctx, m.brief + ' ' + sortieById(m.sortie).verb + '.', cx + 16, cy + 82, 290, 19);
+  const lines = [
+    ['🌦 Front', `${front.name} · wind ${front.wind}kt`],
+    ['✉ Contract', `${contract.name} · +${contract.payout}`],
+    ['▬ Strip', `${strip.name} · ${strip.surface} ${strip.length}m`],
+    ['⚒ Refit [B]', `${refit.name} · ${refit.blurb}`],
+    ['◎ Targets', `${m.targets} · par ${m.par}s · seed ${state.card.seed}`],
+  ];
+  lines.forEach(([k, v], i) => {
+    const y = cy + 138 + i * 27;
+    ctx.fillStyle = '#7ae8ff'; ctx.font = 'bold 13.5px system-ui'; ctx.fillText(k, cx + 16, y);
+    ctx.fillStyle = '#eaf6ff'; ctx.font = 'bold 13.5px system-ui'; ctx.fillText(v, cx + 118, y, 192);
+  });
+  ctx.fillStyle = plane.body; ctx.beginPath(); ctx.roundRect(cx + 16, cy + 272, 290, 40, 10); ctx.fill();
+  ctx.fillStyle = plane.wing; ctx.fillRect(cx + 16, cy + 302, 290, 10);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 16px system-ui';
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
-  ctx.fillText(`✈ ${plane.name} — ${plane.role}`, cx + 28, cy + 264, 222); ctx.shadowBlur = 0;
-  ctx.fillStyle = '#eaf6ff'; ctx.font = 'bold 14px system-ui';
-  ctx.fillText(`Top ${plane.top}kt · Agility ${plane.agility.toFixed(2)} · Fuel ${plane.fuel}`, cx + 18, cy + 306, 242);
-  ctx.fillText(`Stall ${plane.stall}kt · Climb ${plane.climb.toFixed(2)} · ${plane.prop}-blade prop`, cx + 18, cy + 330, 242);
+  ctx.fillText(`✈ ${plane.name} — ${plane.role} · ${plane.top}kt`, cx + 26, cy + 297, 272); ctx.shadowBlur = 0;
   const cleared = Object.keys(state.progress).length;
-  ctx.fillStyle = '#4ade80'; ctx.font = 'bold 16px system-ui';
-  ctx.fillText(`Campaign: ${cleared}/${COUNTS.missions} cleared · ${COUNTS.targets} targets total`, cx + 18, cy + 358, 242);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 21px system-ui';
-  ctx.fillText('Click a mission or use ←→↑↓ · ENTER to take off · H help · 14 instruments on the panel', W / 2, H - 26);
+  ctx.fillStyle = '#4ade80'; ctx.font = 'bold 15px system-ui';
+  ctx.fillText(`Campaign: ${cleared}/${COUNTS.missions} missions · ${COUNTS.targets} targets · ${state.featsEarned || 0}/${LEDGER_COUNTS.feats} feats`, cx + 16, cy + 336, 292);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px system-ui';
+  ctx.fillText('←→↑↓ pick sortie · T season (144 cards) · B refit (40) · ENTER take off · H help', W / 2, H - 22);
   if (state.problems.length) { ctx.fillStyle = '#ff9a5c'; ctx.font = 'bold 14px system-ui';
-    ctx.fillText('Registry: ' + state.problems[0], W / 2, H - 52); }
+    ctx.fillText('Registry: ' + state.problems[0], W / 2, H - 48); }
 }
-function wrap(ctx, text, x, y, maxW, lh) {
-  const words = text.split(' '); let line = '', yy = y;
-  for (const w of words) { if (ctx.measureText(line + w).width > maxW) { ctx.fillText(line, x, yy); line = ''; yy += lh; } line += w + ' '; }
-  ctx.fillText(line, x, yy);
-}
+
 export function drawHelp(ctx, W, H) {
-  dim(ctx, W, H, 0.55); card(ctx, W / 2 - 380, 56, 760, H - 112);
+  dim(ctx, W, H, 0.55); card(ctx, W / 2 - 400, 44, 800, H - 88);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84d'; ctx.font = '900 38px system-ui';
-  ctx.fillText('HOW TO FLY WINGLINE', W / 2, 112);
+  ctx.fillText('HOW TO FLY THE LEDGER', W / 2, 102);
   ctx.font = '16px system-ui'; ctx.fillStyle = '#bcd8f4';
-  ctx.fillText('Throttle and turn discipline win sorties. Watch fuel, stall speed and sink rate;', W / 2, 142);
-  ctx.fillText('a gentle touchdown on the strip ends every mission in glory.', W / 2, 164);
+  ctx.fillText('144 sorties = 36 missions in 4 seasons, dealt 48 fronts, 96 contracts,', W / 2, 134);
+  ctx.fillText('40 refits and 60 feats. Throttle discipline and a gentle touchdown win.', W / 2, 157);
   CONTROLS.forEach(([k, v], i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const x = W / 2 - 340 + col * 370, y = 208 + row * 40;
+    const x = W / 2 - 356 + col * 386, y = 198 + row * 38;
     ctx.textAlign = 'left'; ctx.fillStyle = '#ffd84d'; ctx.font = 'bold 16px system-ui'; ctx.fillText(k, x, y);
-    ctx.fillStyle = '#eaf6ff'; ctx.font = '16px system-ui'; ctx.fillText(v, x + 118, y);
+    ctx.fillStyle = '#eaf6ff'; ctx.font = '16px system-ui'; ctx.fillText(v, x + 124, y);
   });
   ctx.textAlign = 'center'; ctx.fillStyle = '#7ae8ff'; ctx.font = 'bold 17px system-ui';
-  ctx.fillText('Press H or Esc to return', W / 2, H - 84);
+  ctx.fillText('Press H or Esc to return', W / 2, H - 72);
 }
+
 export function drawPause(ctx, W, H, state) {
-  dim(ctx, W, H, 0.5); card(ctx, W / 2 - 300, H / 2 - 170, 600, 340);
+  dim(ctx, W, H, 0.5); card(ctx, W / 2 - 330, H / 2 - 180, 660, 360);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84d'; ctx.font = '900 44px system-ui';
-  ctx.fillText('⏸ PAUSED', W / 2, H / 2 - 100);
+  ctx.fillText('⏸ PAUSED', W / 2, H / 2 - 108);
   ctx.fillStyle = '#eaf6ff'; ctx.font = 'bold 19px system-ui';
-  ctx.fillText(state.mission.name + ' · ' + state.objectiveText, W / 2, H / 2 - 58);
+  ctx.fillText(state.mission.name + ' · ' + state.objectiveText, W / 2, H / 2 - 64);
   ctx.font = '17px system-ui'; ctx.fillStyle = '#bcd8f4';
-  ctx.fillText('P resume · R restart sortie · Esc hangar · C camera · M sound', W / 2, H / 2 - 6);
-  ctx.fillText(`Score ${state.score} · Fuel ${Math.round(state.plane.fuel)} · Damage ${Math.round(state.plane.damage)}%`, W / 2, H / 2 + 34);
-  ctx.fillText(`${COUNTS.missions} missions · ${COUNTS.biomes} biomes · ${COUNTS.aircraft} aircraft waiting in the hangar`, W / 2, H / 2 + 74);
+  ctx.fillText('P resume · R restart sortie · Esc hangar · C camera · M sound', W / 2, H / 2 - 10);
+  ctx.fillText(`Score ${state.score} · Fuel ${Math.round(state.plane.fuel)} · Damage ${Math.round(state.plane.damage)}%`, W / 2, H / 2 + 30);
+  ctx.fillText(`${LEDGER_COUNTS.sorties} sorties · ${LEDGER_COUNTS.contracts} contracts · ${LEDGER_COUNTS.feats} feats in the ledger`, W / 2, H / 2 + 70);
 }
+
+// Graded debrief: landing card with sink/centreline grades, the
+// contract ticked off by name, and the feats checklist.
 export function drawEnd(ctx, W, H, state) {
-  dim(ctx, W, H, 0.38);
+  dim(ctx, W, H, 0.36);
   const win = state.screen === 'victory';
-  card(ctx, W / 2 - 360, 64, 720, H - 128);
+  card(ctx, 70, 46, W - 140, H - 92);
   ctx.textAlign = 'center';
-  ctx.font = '900 52px system-ui'; ctx.fillStyle = win ? '#4ade80' : '#ff6a5c';
-  ctx.fillText(win ? '🏆 SORTIE COMPLETE' : '💥 DOWN IN THE FIELD', W / 2, 132);
+  ctx.font = '900 50px system-ui'; ctx.fillStyle = win ? '#4ade80' : '#ff6a5c';
+  ctx.fillText(win ? '🏆 SORTIE COMPLETE' : '💥 DOWN IN THE FIELD', W / 2, 112);
   ctx.fillStyle = '#eaf6ff'; ctx.font = 'bold 22px system-ui';
-  ctx.fillText(`${state.mission.name} · ${state.medal}`, W / 2, 170);
+  ctx.fillText(`${state.mission.name} · ${SEASONS[state.seasonIdx].name} · ${state.medal}`, W / 2, 146);
   const done = state.targets.filter(t => t.done).length;
+  const grade = state.landingGrade || (state.landingGood ? 'A' : '—');
+  // landing grade card, left
+  card(ctx, 104, 172, 300, 300, 'rgba(64,44,6,.95)');
+  ctx.fillStyle = '#ffd84d'; ctx.font = '900 96px system-ui';
+  ctx.fillText(grade, 254, 292);
+  ctx.font = 'bold 17px system-ui'; ctx.fillStyle = '#eaf6ff';
+  ctx.fillText('LANDING GRADE', 254, 326);
+  ctx.font = '15px system-ui'; ctx.fillStyle = '#bcd8f4';
+  ctx.fillText(state.landingNote, 254, 356, 272);
+  ctx.fillText(`Sink ${state.touchdownSink ?? '—'} ft/min · centreline ${state.centreline ?? '—'}m`, 254, 384, 272);
+  ctx.fillText(`Strip: ${STRIPS[state.card.stripId].name}`, 254, 412, 272);
+  ctx.fillStyle = '#4ade80'; ctx.font = 'bold 19px system-ui';
+  ctx.fillText(`SCORE ${state.score}`, 254, 452);
+  // checklist, middle
+  const contract = CONTRACTS[state.card.contractId];
   const rows = [
     [`Objectives`, `${done}/${state.targets.length}`, done === state.targets.length],
     [`Time vs par`, `${Math.round(state.elapsed)}s / ${state.mission.par}s`, state.elapsed <= state.mission.par],
     [`Fuel remaining`, `${Math.round(state.plane.fuel)} / ${state.plane.spec.fuel}`, state.plane.fuel > state.plane.spec.fuel * 0.25],
     [`Airframe`, state.plane.damage === 0 ? 'Pristine' : `${Math.round(state.plane.damage)}% damage`, state.plane.damage < 25],
-    [`Landing`, state.landingNote, state.landingGood],
-    [`Score`, String(state.score), state.score > 0],
+    [`Front flown`, FRONTS[state.card.frontId].system, true],
+    [`Contract`, `${contract.name} +${win ? contract.payout : 0}`, win],
+    [`Refit`, REFITS[state.refitIdx].name, true],
   ];
   rows.forEach(([k, v, ok], i) => {
-    const y = 222 + i * 46;
-    ctx.textAlign = 'left'; ctx.font = 'bold 20px system-ui';
-    ctx.fillStyle = ok ? '#4ade80' : '#ff9a5c'; ctx.fillText(ok ? '✓' : '✗', W / 2 - 300, y);
-    ctx.fillStyle = '#bcd8f4'; ctx.fillText(k, W / 2 - 262, y);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff'; ctx.fillText(v, W / 2 + 300, y);
+    const y = 206 + i * 40;
+    ctx.textAlign = 'left'; ctx.font = 'bold 18px system-ui';
+    ctx.fillStyle = ok ? '#4ade80' : '#ff9a5c'; ctx.fillText(ok ? '✓' : '✗', 438, y);
+    ctx.fillStyle = '#bcd8f4'; ctx.fillText(k, 470, y);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff'; ctx.fillText(v, 856, y, 300);
+  });
+  // feats checklist, right: earned first, then the nearest misses
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ffd84d'; ctx.font = '900 19px system-ui';
+  ctx.fillText(`FEATS ${state.featsEarned || 0}/${LEDGER_COUNTS.feats}`, 892, 196);
+  const byLine = new Map();
+  for (const f of state.featResults || []) if (!byLine.has(f.line) || f.earned) byLine.set(f.line, f);
+  const feats = [...byLine.values()].sort((a, b) => b.earned - a.earned).slice(0, 9);
+  feats.forEach((f, i) => {
+    const y = 230 + i * 30;
+    ctx.font = 'bold 15px system-ui';
+    ctx.fillStyle = f.earned ? '#4ade80' : '#7a90b2';
+    ctx.fillText(f.earned ? '★' : '☆', 892, y);
+    ctx.fillStyle = f.earned ? '#eaf6ff' : '#7a90b2';
+    ctx.fillText(f.name, 918, y, 258);
   });
   const cleared = Object.keys(state.progress).length;
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84d'; ctx.font = 'bold 21px system-ui';
-  ctx.fillText(`Campaign ${cleared}/${COUNTS.missions} missions cleared · ${COUNTS.targets} targets in the book`, W / 2, 222 + rows.length * 46 + 16);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84d'; ctx.font = 'bold 20px system-ui';
+  ctx.fillText(`Campaign ${cleared}/${COUNTS.missions} missions · ${LEDGER_COUNTS.sorties} sortie cards · ${LEDGER_COUNTS.contracts} contracts in the book`, W / 2, H - 104);
   ctx.fillStyle = '#7ae8ff'; ctx.font = 'bold 18px system-ui';
-  ctx.fillText(win ? 'ENTER next mission · R fly it again · Esc hangar' : 'R try again · Esc hangar', W / 2, H - 92);
+  ctx.fillText(win ? 'ENTER next sortie · R fly it again · Esc hangar' : 'R try again · Esc hangar', W / 2, H - 72);
 }
-export { BIOMES, AIRCRAFT, SORTIES };

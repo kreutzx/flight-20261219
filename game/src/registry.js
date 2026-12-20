@@ -1,4 +1,5 @@
-// registry.js — every countable thing in Wingline Courier lives here:
+// registry.js — base registries for Tailwind Ledger (ledger.js adds
+// the 144/24/48/96/40/60 escalation):
 // 8 biomes, 12 aircraft, 6 sortie types, 36 missions in 6 chapters,
 // 9 weather systems and 14 instruments. Screens and the title read their
 // counts from this file, so what the game advertises is what it contains.

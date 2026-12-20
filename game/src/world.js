@@ -45,18 +45,39 @@ export class World {
     return h * flat + 8 * (1 - flat);
   }
   isWater(x, z) { return this.heightAt(x, z) < this.biome.waterLevel; }
+  // River centreline and the two roads every biome is threaded by;
+  // render.js paints them, props cluster along them like real towns.
+  riverX(z) { return Math.sin(z / 640 + this.seed) * 520 - 620; }
+  roadX(z) { return Math.sin(z / 900 + this.seed * 0.7) * 340 + 430; }
   scatterProps() {
     const rnd = mulberry(this.seed * 31 + 7), b = this.biome, props = [];
-    for (let i = 0; i < 900; i++) {
-      const x = (rnd() - 0.5) * 7000, z = rnd() * 7600 - 900;
-      if (Math.abs(x) < 90 && z > -320 && z < 760) continue; // keep the strip clear
+    // a proper town beside the home strip: houses, a church spire,
+    // hangars and a water tower, so the cover shot reads inhabited
+    for (let i = 0; i < 150; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = side * (150 + rnd() * 620), z = -260 + rnd() * 1900;
       const h = this.heightAt(x, z);
       if (h < b.waterLevel + 1) continue;
       const roll = rnd();
-      if (b.id === 'city' && roll < 0.62) props.push({ kind: 'tower', x, z, h, w: 26 + rnd() * 30, tall: 60 + rnd() * 190, lit: rnd() });
-      else if (roll < b.treeRate) props.push({ kind: 'tree', x, z, h, w: 7 + rnd() * 8, tall: 16 + rnd() * 22 });
-      else if (roll < b.treeRate + 0.05) props.push({ kind: 'house', x, z, h, w: 16 + rnd() * 14, tall: 10 + rnd() * 8, lit: rnd() });
-      else if (roll < b.treeRate + 0.075) props.push({ kind: 'rock', x, z, h, w: 10 + rnd() * 18, tall: 8 + rnd() * 16 });
+      if (b.id === 'city') props.push({ kind: 'tower', x, z, h, w: 26 + rnd() * 34, tall: 70 + rnd() * 220, lit: rnd() });
+      else if (roll < 0.58) props.push({ kind: 'house', x, z, h, w: 18 + rnd() * 18, tall: 11 + rnd() * 10, lit: rnd() });
+      else if (roll < 0.66) props.push({ kind: 'hangar', x, z, h, w: 42 + rnd() * 30, tall: 16 + rnd() * 8, lit: rnd() });
+      else props.push({ kind: 'tree', x, z, h, w: 8 + rnd() * 9, tall: 18 + rnd() * 24 });
+    }
+    props.push({ kind: 'spire', x: 330, z: 720, h: this.heightAt(330, 720), w: 22, tall: 74, lit: 1 });
+    props.push({ kind: 'watertower', x: -360, z: 980, h: this.heightAt(-360, 980), w: 30, tall: 58, lit: 0 });
+    for (let i = 0; i < 3200; i++) {
+      const x = (rnd() - 0.5) * 7600, z = rnd() * 8200 - 1100;
+      if (Math.abs(x) < 90 && z > -320 && z < 760) continue; // keep the strip clear
+      const h = this.heightAt(x, z);
+      if (h < b.waterLevel + 1) continue;
+      const roll = rnd(), nearRoad = Math.abs(x - this.roadX(z)) < 130;
+      if (b.id === 'city' && roll < 0.68) props.push({ kind: 'tower', x, z, h, w: 26 + rnd() * 34, tall: 60 + rnd() * 230, lit: rnd() });
+      else if (nearRoad && roll < 0.34) props.push({ kind: 'house', x, z, h, w: 16 + rnd() * 16, tall: 10 + rnd() * 9, lit: rnd() });
+      else if (roll < b.treeRate + 0.30) props.push({ kind: 'tree', x, z, h, w: 7 + rnd() * 9, tall: 16 + rnd() * 26 });
+      else if (roll < b.treeRate + 0.40) props.push({ kind: 'house', x, z, h, w: 16 + rnd() * 15, tall: 10 + rnd() * 9, lit: rnd() });
+      else if (roll < b.treeRate + 0.44) props.push({ kind: 'rock', x, z, h, w: 10 + rnd() * 20, tall: 8 + rnd() * 18 });
+      else if (roll < b.treeRate + 0.47) props.push({ kind: 'windmill', x, z, h, w: 9, tall: 34 + rnd() * 16, lit: rnd() });
     }
     return props;
   }

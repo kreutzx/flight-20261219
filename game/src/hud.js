@@ -1,3 +1,4 @@
+import { SEASONS, STRIPS, FRONTS, CONTRACTS, REFITS } from './ledger.js';
 // hud.js — instruments that look flown: compass ribbon, speed and
 // altitude tapes, a six-gauge panel (airspeed, horizon, altimeter,
 // heading, VSI, fuel), minimap with course, objective banner, warnings.
@@ -60,6 +61,15 @@ export function drawHud(ctx, W, H, state) {
   ctx.font = 'bold 19px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff';
   ctx.fillText('HDG ' + String(Math.round(heading)).padStart(3, '0') + '°', W / 2, 86);
 
+  // ledger strip: season, front, contract and refit you are flying
+  panel(ctx, 14, 14, 392, 86);
+  ctx.textAlign = 'left'; ctx.font = 'bold 15px system-ui'; ctx.fillStyle = '#ffd84d';
+  ctx.fillText(`${SEASONS[state.seasonIdx].icon} ${SEASONS[state.seasonIdx].name} · ${FRONTS[state.card.frontId].system}`, 28, 40);
+  ctx.fillStyle = '#eaf6ff'; ctx.font = 'bold 14px system-ui';
+  ctx.fillText(`✉ ${CONTRACTS[state.card.contractId].name} +${CONTRACTS[state.card.contractId].payout}`, 28, 64, 366);
+  ctx.fillStyle = '#9fc4e8';
+  ctx.fillText(`⚒ ${REFITS[state.refitIdx].name} (${REFITS[state.refitIdx].blurb}) · ▬ ${STRIPS[state.card.stripId].name}`, 28, 87, 366);
+
   // speed tape (left) and altitude tape (right)
   const tape = (x, value, unit, step, col) => {
     panel(ctx, x, H * 0.30, 92, H * 0.34);
@@ -86,7 +96,7 @@ export function drawHud(ctx, W, H, state) {
   ctx.fillText(`${verb}   ${done}/${targets.length}`, W / 2 + 132, H - 126);
   ctx.fillStyle = '#bcd8f4'; ctx.font = 'bold 14px system-ui';
   const mm = String(Math.floor(elapsed / 60)).padStart(2, '0'), ss = String(Math.floor(elapsed % 60)).padStart(2, '0');
-  ctx.fillText(`${mission.name} · ${state.biomeName} · ${state.weatherName} · ⏱ ${mm}:${ss} / par ${mission.par}s · SCORE ${score}`, W / 2 + 132, H - 108);
+  ctx.fillText(`${mission.name} · ${state.biomeName} · ${state.weatherName} · ⏱ ${mm}:${ss}/${mission.par}s · SCORE ${score}`, W / 2 + 132, H - 108);
 
   // six-gauge instrument panel, bottom-left cluster
   panel(ctx, 14, H - 196, 404, 182);
@@ -142,6 +152,10 @@ function drawMinimap(ctx, W, state) {
   ctx.fillStyle = 'rgba(18,42,66,.9)'; ctx.fillRect(mx, my, mw, mh);
   const scale = mw / 5200, cx = mx + mw / 2, cy = my + mh / 2;
   const px = (x, z) => [cx + (x - plane.x) * scale, cy - (z - plane.z) * scale];
+  for (const strip of STRIPS) { const [x, y] = px(strip.x, strip.z);
+    if (x < mx + 4 || x > mx + mw - 4 || y < my + 4 || y > my + mh - 4) continue;
+    ctx.fillStyle = strip.id === state.card.stripId ? '#ffd84d' : 'rgba(180,220,255,.75)';
+    ctx.fillRect(x - 3, y - 1.4, 6, 2.8); }
   // runway
   const [rx, ry] = px(0, 110); ctx.fillStyle = '#e8f2fc'; ctx.fillRect(rx - 2.4, ry - 26, 4.8, 52);
   ctx.fillStyle = '#9fc4e8'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('RWY', rx, ry + 40);

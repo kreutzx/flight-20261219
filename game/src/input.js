@@ -36,5 +36,6 @@ export const CONTROLS = [
   ['Space', 'Drop crate / take photo'], ['F', 'Flaps'], ['G', 'Landing gear'],
   ['C', 'Camera: chase / cockpit / tower'], ['P', 'Pause'], ['H', 'Help'],
   ['M', 'Sound on/off'], ['R', 'Restart sortie'], ['Enter', 'Start / confirm'],
-  ['1–6', 'Pick chapter'], ['Esc', 'Back to hangar'],
+  ['1–6', 'Pick chapter'], ['T', 'Season: 144 sortie cards'],
+  ['B', 'Refit: 40 in the shop'], ['Esc', 'Back to hangar'],
 ];
